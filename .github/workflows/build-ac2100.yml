@@ -1,5 +1,5 @@
 # =================================================
-# Build Kwrt (OpenWrt 24.10) firmware for Redmi AC2100
+# Build Kwrt (OpenWrt 25.12) firmware for Redmi AC2100
 # 配方与 kiddin9/Kwrt 的 Openwrt-AutoBuild.yml 一致（去掉了原仓库私有 secrets），
 # 只编译 ramips_mt7621 目标，产物里只取 AC2100 的 sysupgrade 镜像。
 # 触发：Actions → Build-Kwrt-AC2100 → Run workflow
@@ -29,7 +29,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-22.04
-    timeout-minutes: 240
+    timeout-minutes: 300
     name: Build ramips/mt7621 (Redmi AC2100)
     env:
       TARGET: ramips_mt7621
@@ -66,9 +66,9 @@ jobs:
           git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git config --global user.name "github-actions[bot]"
 
-      - name: Clone OpenWrt 24.10 source
+      - name: Clone OpenWrt 25.12 source
         run: |
-          git clone -b openwrt-24.10 --depth=1 https://github.com/openwrt/openwrt openwrt
+          git clone -b openwrt-25.12 --depth=1 https://github.com/openwrt/openwrt openwrt
 
       - name: Load Kwrt configuration and DIY
         run: |
@@ -102,7 +102,7 @@ jobs:
           sed -i "1a REPO_TOKEN=${{ github.token }}" devices/common/diy.sh
           sed -i "1a TARGET=${TARGET}" devices/common/diy.sh
           # 指向 Kwrt 的软件仓库（与官方固件一致）
-          echo 'CONFIG_VERSION_REPO="https://dl.openwrt.ai/releases/24.10"' >> devices/common/.config
+          echo 'CONFIG_VERSION_REPO="https://dl.openwrt.ai/releases/25.12"' >> devices/common/.config
 
           cp -rf devices/common/. openwrt/
           cp -rf devices/${TARGET}/. openwrt/
@@ -123,6 +123,7 @@ jobs:
 
       - name: Apply target patches
         run: |
+          set -e
           cd openwrt
           cp -rn devices/common/patches devices/${TARGET}/ || true
           for f in devices/${TARGET}/patches/*.bin.patch; do
@@ -130,9 +131,9 @@ jobs:
             git apply "$f"
           done
           find "devices/${TARGET}/patches" -maxdepth 1 -type f -name '*.revert.patch' -print0 \
-            | sort -z | xargs -I % -t -0 -n 1 sh -c "cat '%' | patch -d './' -R -B --merge -p1 --forward"
+            | sort -z | xargs -I % -t -0 -n 1 sh -c "patch -d './' -R --no-backup-if-mismatch -p1 -F 1 -i '%'"
           find "devices/${TARGET}/patches" -maxdepth 1 -type f -name '*.patch' ! -name '*.revert.patch' ! -name '*.bin.patch' -print0 \
-            | sort -z | xargs -I % -t -0 -n 1 sh -c "cat '%' | patch -d './' -B --merge -p1 --forward"
+            | sort -z | xargs -I % -t -0 -n 1 sh -c "patch -d './' --no-backup-if-mismatch -p1 -F 1 -i '%'"
           for f in $(find target/linux -path "target/linux/*/config-*"); do
             {
               echo 'CONFIG_CPU_FREQ_GOV_POWERSAVE=y'
@@ -214,5 +215,5 @@ jobs:
           name: Kwrt for Redmi AC2100 #${{ github.run_number }}
           files: out/*
           body: |
-            Kwrt (OpenWrt 24.10) for Xiaomi Redmi Router AC2100
+            Kwrt (OpenWrt 25.12) for Xiaomi Redmi Router AC2100
             Build: ${{ github.run_number }} / commit ${{ github.sha }}
